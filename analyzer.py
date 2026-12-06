@@ -7,8 +7,11 @@ Detections
                    a successful login from an IP that had >= --threshold failures
                    in the window before it (possible compromised account)
 
-Supports classic syslog timestamps ("Dec  7 01:02:03") and ISO 8601
-("2026-12-07T01:02:03.123456+05:30").  Reads only; never changes the system.
+Supports classic syslog timestamps ("Dec  7 01:02:03") and ISO 8601 in both
+forms ("2026-12-07T01:02:03.123456+05:30" from rsyslog and
+"2026-12-07T01:02:03+0530" from `journalctl -o short-iso`), and both the
+`sshd[pid]` and OpenSSH 9.8+ `sshd-session[pid]` process names.
+Reads only; never changes the system.
 """
 import argparse
 import ipaddress
@@ -19,15 +22,15 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 SYSLOG_TS = re.compile(r"^(?P<ts>[A-Z][a-z]{2}\s+\d{1,2}\s\d{2}:\d{2}:\d{2})\s")
-ISO_TS = re.compile(r"^(?P<ts>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)?\s")
+ISO_TS = re.compile(r"^(?P<ts>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:[+-]\d{2}:?\d{2}|Z)?\s")
 
 FAILED = re.compile(
-    r"sshd\[\d+\]: Failed (?:password|publickey) for (?:invalid user )?(?P<user>\S+) "
+    r"sshd(?:-session)?\[\d+\]: Failed (?:password|publickey) for (?:invalid user )?(?P<user>\S+) "
     r"from (?P<ip>[0-9a-fA-F:.]+) port \d+")
 INVALID = re.compile(
-    r"sshd\[\d+\]: Invalid user (?P<user>\S*) from (?P<ip>[0-9a-fA-F:.]+)")
+    r"sshd(?:-session)?\[\d+\]: Invalid user (?P<user>\S*) from (?P<ip>[0-9a-fA-F:.]+)")
 ACCEPTED = re.compile(
-    r"sshd\[\d+\]: Accepted (?P<method>\S+) for (?P<user>\S+) "
+    r"sshd(?:-session)?\[\d+\]: Accepted (?P<method>\S+) for (?P<user>\S+) "
     r"from (?P<ip>[0-9a-fA-F:.]+) port \d+")
 
 

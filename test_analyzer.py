@@ -148,3 +148,30 @@ def test_sample_log_end_to_end(capsys):
 @pytest.mark.parametrize("args", [["--threshold", "-1"], ["--window", "0"]])
 def test_cli_rejects_non_positive(args):
     assert analyzer.main(["sample_auth.log", *args]) == 2
+
+
+FAILED_MSG = "Failed password for root from 203.0.113.9 port 40001 ssh2"
+
+
+@pytest.mark.parametrize("prefix", [
+    "Dec  7 01:02:03 srv sshd[123]:",                       # classic syslog
+    "Dec  7 01:02:03 srv sshd-session[123]:",               # OpenSSH 9.8+ privilege-separated process
+    "2026-12-07T01:02:03.123456+05:30 srv sshd[123]:",      # rsyslog ISO 8601
+    "2026-12-07T01:02:03+0530 srv sshd[123]:",              # journalctl -o short-iso
+    "2026-12-07T01:02:03+0000 srv sshd-session[123]:",      # journalctl, UTC, new sshd
+    "2026-12-07T01:02:03Z srv sshd[123]:",                  # UTC with Z suffix
+])
+def test_all_real_world_log_formats_are_parsed(prefix):
+    events = list(analyzer.parse_events([f"{prefix} {FAILED_MSG}"], 2026))
+    assert len(events) == 1
+    assert events[0][1:] == ("failed", "root", "203.0.113.9")
+
+
+def test_journalctl_format_detects_brute_force_end_to_end(tmp_path, capsys):
+    lines = [f"2026-12-07T01:02:{i * 3:02d}+0530 srv sshd-session[9]: {FAILED_MSG}" for i in range(6)]
+    log = tmp_path / "journal.log"
+    log.write_text("\n".join(lines) + "\n")
+    assert analyzer.main([str(log), "--json"]) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert data["findings"][0]["type"] == "brute_force"
+    assert data["events"] == 6
